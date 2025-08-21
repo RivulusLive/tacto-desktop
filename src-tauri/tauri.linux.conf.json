@@ -1,9 +1,9 @@
 {
-	"productName": "opendeck",
+	"productName": "tacto",
 	"app": {
 		"windows": [
 			{
-				"title": "OpenDeck",
+				"title": "Tacto",
 				"fullscreen": false,
 				"resizable": true,
 				"width": 800,
