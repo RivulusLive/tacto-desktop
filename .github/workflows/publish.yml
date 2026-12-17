@@ -25,6 +25,8 @@ jobs:
           - platform: "windows-latest"
             args: ""
     runs-on: ${{ matrix.platform }}
+    outputs:
+      version: ${{ steps.tauri.outputs.appVersion }}
     env:
       DENO_DIR: deno_cache
     steps:
@@ -64,6 +66,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libudev-dev xdg-utils libdbus-1-dev
 
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -74,3 +77,40 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: upload Tacto Connect build
+        uses: actions/upload-artifact@v4
+        with:
+          name: us.rivul.tacto-${{ strategy.job-index }}
+          path: src-tauri/target/plugins/us.rivul.tacto.sdPlugin
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+
+  publish-tacto-connect:
+    needs: publish-tauri
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: download Tacto Connect builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: us.rivul.tacto-*
+          path: builds
+
+      - name: assemble plugin
+        run: |
+          for build in builds/*; do
+            rsync -a --ignore-existing "$build/" us.rivul.tacto.sdPlugin/
+          done
+          # Artifacts lose executable permissions; this also fails if a platform's binary is missing
+          (cd us.rivul.tacto.sdPlugin && jq -r '.CodePaths[]' manifest.json | xargs chmod +x)
+          zip -r us.rivul.tacto.zip us.rivul.tacto.sdPlugin
+
+      - name: upload plugin to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: tv${{ needs.publish-tauri.outputs.version }}
+        run: gh release upload "$TAG" us.rivul.tacto.zip --clobber
